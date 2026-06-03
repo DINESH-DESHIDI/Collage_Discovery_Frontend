@@ -3,10 +3,12 @@ import { useMemo } from "react";
 
 export const defaultFilters = {
   q: "",
-  location: "All",
+  state: "All",
+  city: "All",
   category: "All",
   type: "All",
   minRating: 0,
+  minPackage: 0,
   maxFees: 3000000,
   sort: "ranking",
 };
@@ -15,21 +17,35 @@ export function Filters({
   state,
   onChange,
   locations,
+  cities,
   categories,
 }) {
   const update = (k, v) => onChange({ ...state, [k]: v });
-  const sliderPct = useMemo(() => ((state.maxFees || 3000000) / 3000000) * 100, [state.maxFees]);
+  const feePct = useMemo(() => ((state.maxFees || 3000000) / 3000000) * 100, [state.maxFees]);
+  const packagePct = useMemo(() => Math.min(100, ((state.minPackage || 0) / 3000000) * 100), [state.minPackage]);
 
   return (
     <div className="space-y-6">
-      <Section label="Location">
+      <Section label="State">
         <select
-          value={state.location}
-          onChange={(e) => update("location", e.target.value)}
+          value={state.state}
+          onChange={(e) => update("state", e.target.value)}
           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
         >
           {locations.map((l) => (
             <option key={l}>{l}</option>
+          ))}
+        </select>
+      </Section>
+
+      <Section label="City">
+        <select
+          value={state.city}
+          onChange={(e) => update("city", e.target.value)}
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+        >
+          {cities.map((city) => (
+            <option key={city}>{city}</option>
           ))}
         </select>
       </Section>
@@ -87,6 +103,23 @@ export function Filters({
         </div>
       </Section>
 
+      <Section label={`Min Package: ₹${((state.minPackage || 0) / 100000).toFixed(1)}L`}>
+        <input
+          type="range"
+          min={0}
+          max={3000000}
+          step={50000}
+          value={state.minPackage}
+          onChange={(e) => update("minPackage", Number(e.target.value))}
+          className="w-full accent-primary"
+          style={{ background: `linear-gradient(to right, var(--primary) ${packagePct}%, var(--secondary) ${packagePct}%)` }}
+        />
+        <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+          <span>₹0</span>
+          <span>₹30L</span>
+        </div>
+      </Section>
+
       <Section label={`Max Fees: ₹${((state.maxFees || 3000000) / 100000).toFixed(1)}L / year`}>
         <input
           type="range"
@@ -96,7 +129,7 @@ export function Filters({
           value={state.maxFees}
           onChange={(e) => update("maxFees", Number(e.target.value))}
           className="w-full accent-primary"
-          style={{ background: `linear-gradient(to right, var(--primary) ${sliderPct}%, var(--secondary) ${sliderPct}%)` }}
+          style={{ background: `linear-gradient(to right, var(--primary) ${feePct}%, var(--secondary) ${feePct}%)` }}
         />
         <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
           <span>₹50K</span>

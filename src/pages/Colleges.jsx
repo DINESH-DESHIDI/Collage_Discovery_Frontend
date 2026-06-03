@@ -11,14 +11,34 @@ const PAGE_SIZE = 9;
 export default function Colleges() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQ = searchParams.get("q") || "";
+  const initialState = searchParams.get("state") || "All";
+  const initialCity = searchParams.get("city") || "All";
   const initialCat = searchParams.get("category") || "All";
+  const initialSort = searchParams.get("sort") || "ranking";
+  const initialMinRating = parseFloat(searchParams.get("minRating") || "0");
+  const initialMinPackage = parseInt(searchParams.get("minPackage") || "0", 10);
+  const initialMaxFees = parseInt(searchParams.get("maxFees") || "3000000", 10);
 
   const [filters, setFilters] = useState({
     ...defaultFilters,
     q: initialQ,
+    state: initialState,
+    city: initialCity,
     category: initialCat,
+    sort: initialSort,
+    minRating: initialMinRating,
+    minPackage: initialMinPackage,
+    maxFees: initialMaxFees,
   });
-
+  const [searchTerm, setSearchTerm] = useState(initialQ);
+  const [recentSearches, setRecentSearches] = useState(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(window.localStorage.getItem("cd:recent-searches") || "[]");
+    } catch {
+      return [];
+    }
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -30,9 +50,45 @@ export default function Colleges() {
   // Update filters if URL parameters change
   useEffect(() => {
     const q = searchParams.get("q") || "";
+    const stateParam = searchParams.get("state") || "All";
+    const city = searchParams.get("city") || "All";
     const category = searchParams.get("category") || "All";
-    setFilters((prev) => ({ ...prev, q, category }));
+    const sort = searchParams.get("sort") || "ranking";
+    const minRating = parseFloat(searchParams.get("minRating") || "0");
+    const minPackage = parseInt(searchParams.get("minPackage") || "0", 10);
+    const maxFees = parseInt(searchParams.get("maxFees") || "3000000", 10);
+
+    setFilters((prev) => ({
+      ...prev,
+      q,
+      state: stateParam,
+      city,
+      category,
+      sort,
+      minRating,
+      minPackage,
+      maxFees,
+    }));
+    setSearchTerm(q);
   }, [searchParams]);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setFilters((prev) => ({ ...prev, q: searchTerm }));
+    }, 280);
+    return () => clearTimeout(timeout);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    if (!filters.q) return;
+    setRecentSearches((prev) => {
+      const next = [filters.q, ...prev.filter((term) => term !== filters.q)].slice(0, 5);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("cd:recent-searches", JSON.stringify(next));
+      }
+      return next;
+    });
+  }, [filters.q]);
 
   // Simulate loading state for better UX when filters change
   useEffect(() => {
@@ -42,18 +98,31 @@ export default function Colleges() {
   }, [filters]);
 
   const locations = useMemo(() => ["All", ...Array.from(new Set(colleges.map((c) => c.state))).sort()], []);
+  const cities = useMemo(() => ["All", ...Array.from(new Set(colleges.map((c) => c.city))).sort()], []);
   const categories = useMemo(() => {
     const all = colleges.flatMap((c) => c.courses.map((co) => co.category));
     return ["All", ...Array.from(new Set(all)).sort()];
+  }, []);
+  const suggestions = useMemo(() => {
+    const terms = new Set();
+    colleges.forEach((college) => {
+      terms.add(college.name);
+      terms.add(college.shortName);
+      terms.add(college.city);
+      terms.add(college.state);
+    });
+    return Array.from(terms).slice(0, 10);
   }, []);
 
   const filtered = useMemo(() => {
     const q = (filters.q || "").trim().toLowerCase();
     let list = colleges.filter((c) => {
       if (q && !(`${c.name} ${c.shortName} ${c.location}`.toLowerCase().includes(q))) return false;
-      if (filters.location !== "All" && c.state !== filters.location) return false;
+      if (filters.state !== "All" && c.state !== filters.state) return false;
+      if (filters.city !== "All" && c.city !== filters.city) return false;
       if (filters.type !== "All" && c.type !== filters.type) return false;
       if (filters.minRating > 0 && c.rating < filters.minRating) return false;
+      if (filters.minPackage > 0 && (c.placement?.averagePackage || 0) < filters.minPackage) return false;
       if (c.feesMin > filters.maxFees) return false;
       if (filters.category !== "All" && !c.courses.some((co) => co.category === filters.category)) return false;
       return true;
@@ -80,12 +149,19 @@ export default function Colleges() {
 
   const handleFilterChange = (nextFilters) => {
     setFilters(nextFilters);
+    setSearchTerm(nextFilters.q || "");
     setPage(1);
 
     // Sync URL search params
     const params = {};
     if (nextFilters.q) params.q = nextFilters.q;
+    if (nextFilters.state && nextFilters.state !== "All") params.state = nextFilters.state;
+    if (nextFilters.city && nextFilters.city !== "All") params.city = nextFilters.city;
     if (nextFilters.category && nextFilters.category !== "All") params.category = nextFilters.category;
+    if (nextFilters.sort && nextFilters.sort !== "ranking") params.sort = nextFilters.sort;
+    if (nextFilters.minRating > 0) params.minRating = String(nextFilters.minRating);
+    if (nextFilters.minPackage > 0) params.minPackage = String(nextFilters.minPackage);
+    if (nextFilters.maxFees < 3000000) params.maxFees = String(nextFilters.maxFees);
     setSearchParams(params);
   };
 
@@ -96,18 +172,47 @@ export default function Colleges() {
         <h1 className="font-display text-2xl font-bold sm:text-3xl">Explore Colleges</h1>
         <p className="mt-1 text-sm text-muted-foreground">Find your perfect fit from {colleges.length}+ verified institutions.</p>
         <div className="mt-6 flex gap-2 rounded-2xl border border-border bg-background p-2 shadow-soft">
-          <div className="flex flex-1 items-center gap-2 px-3">
-            <Search className="h-4 w-4 text-muted-foreground" />
-            <input
-              value={filters.q}
-              onChange={(e) => handleFilterChange({ ...filters, q: e.target.value })}
-              placeholder="Search by name, city or shortname…"
-              className="w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
-            />
-            {filters.q && (
-              <button onClick={() => handleFilterChange({ ...filters, q: "" })} aria-label="Clear">
-                <X className="h-4 w-4 text-muted-foreground hover:text-foreground" />
-              </button>
+          <div className="flex flex-1 flex-col gap-2 px-3">
+            <div className="flex items-center gap-2">
+              <Search className="h-4 w-4 text-muted-foreground" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search by name, city or shortname…"
+                className="w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
+              />
+              {searchTerm && (
+                <button onClick={() => setSearchTerm("")} aria-label="Clear">
+                  <X className="h-4 w-4 text-muted-foreground hover:text-foreground" />
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+              {suggestions.slice(0, 6).map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  onClick={() => setSearchTerm(term)}
+                  className="rounded-full border border-border bg-background px-3 py-1 hover:border-primary hover:text-primary"
+                >
+                  {term}
+                </button>
+              ))}
+            </div>
+            {recentSearches.length > 0 && (
+              <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Recent:</span>
+                {recentSearches.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => setSearchTerm(term)}
+                    className="rounded-full border border-border bg-background px-3 py-1 hover:border-primary hover:text-primary"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
           <button
@@ -127,7 +232,7 @@ export default function Colleges() {
               <SlidersHorizontal className="h-4 w-4 text-primary" />
               <h3 className="font-display font-semibold">Filters</h3>
             </div>
-            <Filters state={filters} onChange={handleFilterChange} locations={locations} categories={categories} />
+            <Filters state={filters} onChange={handleFilterChange} locations={locations} cities={cities} categories={categories} />
           </div>
         </aside>
 

@@ -8,6 +8,8 @@ import { useAuth } from "@/context/AuthContext";
 const links = [
   { to: "/", label: "Home" },
   { to: "/colleges", label: "Colleges" },
+  { to: "/predictor", label: "Predictor" },
+  { to: "/community", label: "Community" },
   { to: "/compare", label: "Compare" },
   { to: "/saved", label: "Saved" },
 ];
